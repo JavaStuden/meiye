@@ -1194,7 +1194,7 @@ function renderLccRobotTab(r) {
     // 机器人模板管理
     return subNav + `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <span style="font-size:13px;color:#94a3b8">机器人模板管理（定义机器人数、话术模板与发送间隔）</span>
+        <span style="font-size:13px;color:#94a3b8">机器人模板管理（随机话术、随机发送间隔；同一问题2分钟内不重复）</span>
         <button class="lcc-tool-btn" onclick="openRobotTemplateModal()">＋ 新建机器人模板</button>
       </div>
       <table class="lcc-template-table">
@@ -1221,7 +1221,7 @@ function renderLccRobotTab(r) {
     // 话术模板管理
     return subNav + `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <span style="font-size:13px;color:#94a3b8">话术模板管理（支持每行一条话术，循环发表弹幕）</span>
+        <span style="font-size:13px;color:#94a3b8">话术模板管理（每行一条；每轮随机打乱，用完再循环，不绑定视频秒数）</span>
         <button class="lcc-tool-btn" onclick="openScriptTemplateModal()">＋ 新建话术模板</button>
       </div>
       <table class="lcc-template-table">

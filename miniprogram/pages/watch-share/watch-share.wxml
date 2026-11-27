@@ -2,7 +2,7 @@
 <view wx:elif="{{roomError}}" style="padding:48rpx;text-align:center;line-height:1.8">{{roomError}}<text style="display:block;margin-top:24rpx;color:#e86d50" bindtap="refresh">点击重试</text></view>
 <view class="page watch-page" wx:if="{{room}}">
   <view class="player">
-    <video wx:if="{{room.replayVideo}}" class="player-video" src="{{room.replayVideo}}" poster="{{room.cover}}" controls autoplay loop="{{room.mode === '录播回放'}}" show-center-play-btn object-fit="cover" enable-progress-gesture binderror="onVideoError"></video>
+    <video wx:if="{{room.replayVideo}}" id="roomVideo" class="player-video" src="{{room.replayVideo}}" poster="{{room.cover}}" controls="{{false}}" autoplay loop="{{room.loopPlayback}}" show-center-play-btn="{{false}}" show-play-btn="{{false}}" show-fullscreen-btn="{{false}}" show-progress="{{false}}" enable-progress-gesture="{{false}}" enable-play-gesture="{{false}}" object-fit="cover" bindtap="resumeVideo" binderror="onVideoError"></video>
     <block wx:else>
       <image class="player-cover" src="{{room.cover}}" mode="aspectFill"></image>
       <view class="player-shade"></view>

@@ -7,6 +7,7 @@ const writes = [];
 const storage = {};
 let serverComments = [{ id: 8, author: '学员', content: '来自后端的评论' }];
 let page;
+let holdNextFeed = null;
 const responses = {
   '/api/rooms/3': { id: 3, title: '回放课程', host: '美业课堂', mode: 'REPLAY', status: 'ENDED', modeLabel: '录播回放', statusLabel: '已结束', posterUrl: '/assets/poster.svg', streamUrl: '', mediaReady: false, likes: 17, commentsEnabled: true, announcement: '后台公告' },
   '/api/rooms/3/playback': { phase: 'UNCONFIGURED', source: '' },
@@ -19,7 +20,12 @@ require.cache[backendPath] = { id: backendPath, filename: backendPath, loaded: t
   request: async (route, options = {}) => {
     calls.push(route);
     if (route.endsWith('/4')) throw new Error('missing');
-    if (route === '/api/rooms/3/messages') return serverComments;
+    if (route.startsWith('/api/rooms/3/message-feed')) {
+      if (holdNextFeed) { const hold = holdNextFeed; holdNextFeed = null; return hold(); }
+      const after = new URL('https://test' + route).searchParams.get('after');
+      const batch = after === null ? [] : serverComments.filter(item => item.id > Number(after)).slice(0, 80);
+      return { cursor: after === null ? (serverComments.at(-1)?.id || 0) : (batch.at(-1)?.id || Number(after)), messages: batch };
+    }
     if (route === '/api/miniprogram/rooms/3/messages') {
       writes.push(options);
       serverComments = serverComments.concat([{ id: 9, author: options.data.author, content: options.data.content }]);
@@ -50,7 +56,8 @@ async function load(id) {
 (async () => {
   const room = await load(3);
   assert.equal(room.data.room.title, '回放课程');
-  assert.equal(room.data.comments[0].text, '来自后端的评论');
+  assert.equal(room.data.comments.length, 0, 'entry must not replay database history');
+  assert.equal(room.commentCursor, 8);
   assert.equal(room.data.products[0].name, '后台商品');
   assert.match(room.data.room.playerMessage, /暫未配置|暂未配置/);
   assert.equal(definition.onShareAppMessage.call(room).path, '/pages/watch-share/watch-share?id=3');
@@ -62,7 +69,10 @@ async function load(id) {
   assert.equal(sharedConfig.navigationStyle, 'custom');
   for (const file of ['../pages/watch/watch.wxml', '../pages/watch-share/watch-share.wxml']) {
     const template = fs.readFileSync(path.join(__dirname, file), 'utf8');
-    assert.match(template, /loop="\{\{room\.mode === '录播回放'\}\}"/);
+    assert.match(template, /loop="\{\{room\.loopPlayback\}\}"/);
+    for (const attribute of ['controls', 'show-progress', 'show-center-play-btn', 'show-play-btn', 'show-fullscreen-btn', 'enable-progress-gesture', 'enable-play-gesture']) {
+      assert.ok(template.includes(`${attribute}="{{false}}"`), attribute);
+    }
     assert.match(template, /class="floating-comments"/);
     assert.match(template, /<scroll-view class="comment-scroll"[^>]*scroll-y="\{\{true\}\}"/);
     assert.match(template, /bindscroll="onCommentsScroll"/);
@@ -70,7 +80,8 @@ async function load(id) {
     assert.match(template, /class="action-bar"/);
     assert.ok(template.indexOf('class="action-bar"') < template.indexOf('class="sheet-mask"'));
   }
-  assert.equal(room.data.comments.length, 1);
+  assert.equal(room.data.comments.length, 0);
+  assert.equal(room.data.room.loopPlayback, true);
   const { createWatchPage } = require('../utils/watch-page');
   assert.equal(createWatchPage().onShareTimeline, undefined);
   assert.equal(typeof createWatchPage({ customNav: true }).onShareTimeline, 'function');
@@ -81,39 +92,67 @@ async function load(id) {
   assert.equal(writes[0].data.author, '测试观众');
   assert.equal(writes[0].data.content, '这是小程序真实评论');
   assert.equal(room.data.comments.at(-1).text, '这是小程序真实评论');
-  serverComments = Array.from({ length: 90 }, (_, i) => ({ id: i + 1, author: '学员', content: `历史评论 ${i + 1}` }));
+  serverComments = Array.from({ length: 90 }, (_, i) => ({ id: i + 10, author: '学员', content: `历史评论 ${i + 1}` }));
+  await room.loadComments();
   await room.loadComments();
   assert.equal(room.data.comments.length, 80);
-  assert.equal(room.data.comments[0].id, '11');
-  assert.equal(room.data.commentScrollTarget, 'comment-90');
+  assert.equal(room.data.comments[0].id, '20');
+  assert.equal(room.data.commentScrollTarget, 'comment-99');
   const historySnapshot = room.data.comments;
   room.onCommentsScroll({ detail: { scrollHeight: 4000, scrollTop: 800 } });
-  serverComments.push({ id: 91, author: '新观众', content: '查看历史时的新消息' });
+  serverComments.push({ id: 100, author: '新观众', content: '查看历史时的新消息' });
   await room.loadComments();
   assert.strictEqual(room.data.comments, historySnapshot, 'polling must preserve the history being read');
   assert.equal(room.data.newCommentCount, 1);
   room.jumpToLatestComments();
-  assert.equal(room.data.comments.at(-1).id, '91');
+  assert.equal(room.data.comments.at(-1).id, '100');
   assert.equal(room.data.comments.at(-1).name, '新观众');
-  assert.equal(room.data.commentScrollTarget, 'comment-91');
+  assert.equal(room.data.commentScrollTarget, 'comment-100');
   assert.equal(room.data.newCommentCount, 0);
   room.onCommentsTouchStart();
-  serverComments.push({ id: 92, author: '学员', content: '滑动期间的新消息' });
+  serverComments.push({ id: 101, author: '学员', content: '滑动期间的新消息' });
   await room.loadComments();
-  assert.equal(room.data.comments.at(-1).id, '91', 'polling must not interrupt a touch gesture');
+  assert.equal(room.data.comments.at(-1).id, '100', 'polling must not interrupt a touch gesture');
   room.onCommentsTouchEnd();
   room.onCommentsBottom();
-  assert.equal(room.data.commentScrollTarget, 'comment-92');
+  assert.equal(room.data.commentScrollTarget, 'comment-101');
   room.onCommentsScroll({ detail: { scrollHeight: 4000, scrollTop: 800 } });
-  serverComments.push({ id: 93, author: '学员', content: '回到底部后同步' });
+  serverComments.push({ id: 102, author: '学员', content: '回到底部后同步' });
   await room.loadComments();
   room.onCommentsScroll({ detail: { scrollHeight: 4000, scrollTop: 4000 - room.commentViewportHeight } });
   room.onCommentsBottom();
-  assert.equal(room.data.commentScrollTarget, 'comment-93');
-  assert.deepEqual(calls.slice(0, 4), ['/api/rooms/3', '/api/rooms/3/playback', '/api/rooms/3/messages', '/api/rooms/3/products']);
+  assert.equal(room.data.commentScrollTarget, 'comment-102');
+  assert.deepEqual(calls.slice(0, 4), ['/api/rooms/3', '/api/rooms/3/playback', '/api/rooms/3/message-feed', '/api/rooms/3/products']);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 91000;
+  await room.loadComments();
+  assert.equal(room.data.comments.length, 0, 'older comment rounds must expire');
+  Date.now = realNow;
+  let finishOldRequest;
+  holdNextFeed = () => new Promise(resolve => { finishOldRequest = resolve; });
+  const oldRequest = room.loadComments();
+  room.onHide();
+  serverComments.push({ id: 103, author: '离开期间', content: '不能补播这条评论' });
+  await room.refresh(); room.stopMessagePolling();
+  finishOldRequest({ cursor: 104, messages: [{ id: 104, author: '过期响应', content: '旧请求不能污染新会话' }] });
+  await oldRequest;
+  assert.equal(room.commentCursor, 103);
+  assert.equal(room.data.comments.length, 0);
+  serverComments.push({ id: 104, author: '新观众', content: '重新进入后评论' });
+  await room.loadComments();
+  assert.equal(room.data.comments.length, 1);
+  assert.equal(room.data.comments[0].text, '重新进入后评论');
+  let duplicateRequests = 0;
+  holdNextFeed = () => new Promise(resolve => { duplicateRequests++; finishOldRequest = resolve; });
+  const inFlight = room.loadComments();
+  await room.loadComments();
+  assert.equal(duplicateRequests, 1);
+  finishOldRequest({ cursor: 104, messages: [] });
+  await inFlight;
+  room.onUnload();
   const missing = await load(4);
   assert.equal(missing.data.room, null);
   assert.match(missing.data.roomError, /missing/);
   assert.equal(missing.data.comments.length, 0);
-  console.log('PASS: backend data, scrollable comment history, stable reading during polling, and return to latest');
+  console.log('PASS: no entry history, incremental comments, session isolation, expiry, scroll, hidden controls and looping video');
 })().catch(error => { console.error(error); process.exitCode = 1; });

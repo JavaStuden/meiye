@@ -31,7 +31,20 @@ public class InteractionService {
     }
     InteractionService(RoomService rooms, MessageRepository messages, Clock clock) { this(rooms, messages, clock, null); }
     @Transactional(readOnly = true) public List<MessageView> list(long roomId) {
-        List<MessageView> result = listInternal(roomId);
+        return publicViews(listInternal(roomId));
+    }
+    @Transactional(readOnly = true) public MessageFeed feed(long roomId, Long after) {
+        rooms.require(roomId);
+        if (after == null) {
+            long cursor = messages.findTopByRoomIdOrderByIdDesc(roomId).map(ChatMessage::getId).orElse(0L);
+            return new MessageFeed(cursor, List.of());
+        }
+        if (after < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "评论游标无效");
+        List<MessageView> batch = messages.findTop80ByRoomIdAndIdGreaterThanOrderByIdAsc(roomId, after).stream().map(MessageView::of).toList();
+        long cursor = batch.isEmpty() ? after : batch.get(batch.size() - 1).id();
+        return new MessageFeed(cursor, publicViews(batch));
+    }
+    private List<MessageView> publicViews(List<MessageView> result) {
         if (robots == null) return result;
         List<String> authors = robots.publicNames(result.stream().map(MessageView::author).toList());
         return java.util.stream.IntStream.range(0, result.size()).mapToObj(index -> {
@@ -97,4 +110,5 @@ public class InteractionService {
     public record MessageView(Long id, String author, String content, java.time.Instant createdAt) {
         static MessageView of(ChatMessage message) { return new MessageView(message.getId(), message.getAuthor(), message.getContent(), message.getCreatedAt()); }
     }
+    public record MessageFeed(long cursor, List<MessageView> messages) { }
 }

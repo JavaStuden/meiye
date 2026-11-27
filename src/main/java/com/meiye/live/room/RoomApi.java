@@ -52,6 +52,10 @@ public class RoomApi {
         return playback.state(room, rooms.playbackSource(room));
     }
     @GetMapping("/api/rooms/{id}/messages") public List<InteractionService.MessageView> messages(@PathVariable long id) { return interactions.list(id); }
+    @GetMapping("/api/rooms/{id}/message-feed")
+    public ResponseEntity<InteractionService.MessageFeed> messageFeed(@PathVariable long id, @RequestParam(required = false) Long after) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(interactions.feed(id, after));
+    }
     @GetMapping({"/api/admin/rooms/{id}/messages", "/meiye/api/admin/rooms/{id}/messages"})
     public List<InteractionService.MessageView> adminMessages(@PathVariable long id) { return interactions.listForAdmin(id); }
     @DeleteMapping({"/api/admin/rooms/{id}/messages", "/meiye/api/admin/rooms/{id}/messages"})

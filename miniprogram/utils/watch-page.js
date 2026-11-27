@@ -20,30 +20,42 @@ function createWatchPage({ customNav = false } = {}) {
       }
       if (!this.roomId) this.refresh();
     },
-    onShow() { if (this.roomId) { this.refresh(); this.startMessagePolling(); } },
-    onHide() { this.stopMessagePolling(); },
-    onUnload() { this.stopMessagePolling(); },
+    onShow() { if (this.roomId) this.refresh(); },
+    onHide() { this.leaveCommentFeed(); },
+    onUnload() { this.leaveCommentFeed(); },
     async refresh() {
+      this.leaveCommentFeed();
+      const generation = this.commentFeedGeneration;
+      this.sessionComments = [];
+      this.pendingComments = null;
+      this.followLatestComments = true;
+      this.setData({ comments: [], commentScrollTarget: '', newCommentCount: 0 });
       if (!this.roomId) {
         this.setData({ room: null, loading: false, roomError: '直播间分享参数无效，请重新扫码。' });
         return;
       }
       this.setData({ loading: true, roomError: '' });
       try {
-        const [rawRoom, playback, rawComments, rawProducts] = await Promise.all([
+        const [rawRoom, playback, feed, rawProducts] = await Promise.all([
           request(`/api/rooms/${this.roomId}`),
           request(`/api/rooms/${this.roomId}/playback`),
-          request(`/api/rooms/${this.roomId}/messages`),
+          request(`/api/rooms/${this.roomId}/message-feed`),
           request(`/api/rooms/${this.roomId}/products`)
         ]);
+        if (generation !== this.commentFeedGeneration) return;
+        if (!feed || !Number.isSafeInteger(feed.cursor)) throw new Error('评论服务版本未更新，请联系管理员');
+        this.commentCursor = feed.cursor;
         const room = { ...mapRoom(rawRoom), replayVideo: playback.source ? mediaUrl(playback.source) : '',
+          loopPlayback: playback.mode === 'REPLAY' || playback.mode === 'PSEUDO' || rawRoom.mode === 'REPLAY' || rawRoom.mode === 'PSEUDO',
           playerMessage: playback.phase === 'UNCONFIGURED' ? '本场暂未配置可播放的视频源' : '' };
         const products = (Array.isArray(rawProducts) ? rawProducts : []).map(item => ({
           ...item, price: Number(item.price), original: Number(item.originalPrice), cover: '/assets/beauty-products.jpg'
         }));
         this.setData({ room, products, loading: false });
-        this.applyComments(rawComments, true);
+        this.applyComments([], true);
+        this.startMessagePolling();
       } catch (error) {
+        if (generation !== this.commentFeedGeneration) return;
         this.setData({ room: null, comments: [], products: [], loading: false, roomError: error.message });
       }
     },
@@ -56,11 +68,33 @@ function createWatchPage({ customNav = false } = {}) {
       if (this.messagePollTimer) clearInterval(this.messagePollTimer);
       this.messagePollTimer = null;
     },
+    leaveCommentFeed() {
+      this.stopMessagePolling();
+      this.commentFeedGeneration = (this.commentFeedGeneration || 0) + 1;
+      this.commentCursor = null;
+    },
     async loadComments() {
+      const generation = this.commentFeedGeneration;
+      if (this.commentCursor == null || this.commentLoadingGeneration === generation) return;
+      this.commentLoadingGeneration = generation;
       try {
-        const raw = await request(`/api/rooms/${this.roomId}/messages`);
-        this.applyComments(raw);
+        const feed = await request(`/api/rooms/${this.roomId}/message-feed?after=${this.commentCursor}`);
+        if (generation !== this.commentFeedGeneration || !feed || !Number.isSafeInteger(feed.cursor)) return;
+        const now = Date.now();
+        const incoming = (Array.isArray(feed.messages) ? feed.messages : []).filter(item => Number(item.id) > this.commentCursor);
+        this.commentCursor = Math.max(this.commentCursor, feed.cursor);
+        const byId = new Map((this.sessionComments || []).map(item => [String(item.id), item]));
+        for (const item of incoming) {
+          // Do not replay delayed backlogs or keep multiple robot rounds on screen.
+          const createdAt = Date.parse(item.createdAt);
+          if (!Number.isFinite(createdAt) || now - createdAt <= 90000) {
+            byId.set(String(item.id), { ...item, receivedAt: Number.isFinite(createdAt) ? Math.min(now, createdAt) : now });
+          }
+        }
+        this.sessionComments = [...byId.values()].filter(item => now - item.receivedAt <= 90000).slice(-80);
+        this.applyComments(this.sessionComments);
       } catch (_) { }
+      finally { if (this.commentLoadingGeneration === generation) this.commentLoadingGeneration = null; }
     },
     applyComments(raw, forceLatest = false) {
       if (forceLatest) this.commentsTouching = false;
@@ -102,6 +136,9 @@ function createWatchPage({ customNav = false } = {}) {
     onVideoError(event) {
       const detail = event.detail && event.detail.errMsg || '视频加载失败';
       this.setData({ 'room.replayVideo': '', 'room.playerMessage': `${detail}。请检查 COS 视频权限、微信下载域名配置或视频编码格式。` });
+    },
+    resumeVideo() {
+      if (wx.createVideoContext) wx.createVideoContext('roomVideo', this).play();
     },
     openComment() {
       if (!this.data.room || !this.data.room.commentsEnabled) { wx.showToast({ title: '本场评论已关闭', icon: 'none' }); return; }

@@ -59,6 +59,41 @@ class BackendAcceptanceTest {
     @Autowired OrderRepository orders;
     @Autowired RoomRepository rooms;
     @Autowired RobotAutomationService robots;
+    @Autowired com.meiye.live.room.MessageRepository messages;
+
+    @Test
+    void newViewerOnlyReceivesCommentsWrittenAfterJoiningWhileAdminRetainsHistory() throws Exception {
+        Room room = new Room(); room.setTitle("评论游标验收"); room.setHost("测试主播");
+        room.setMode(RoomMode.REPLAY); room.setStatus(RoomStatus.LIVE); room = rooms.save(room);
+        long id = room.getId();
+        var old = messages.save(new com.meiye.live.room.ChatMessage(id, "历史观众", "入场前评论"));
+        String path = "/api/rooms/" + id + "/message-feed";
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.cursor").value(old.getId())).andExpect(jsonPath("$.messages").isEmpty());
+        var fresh = messages.save(new com.meiye.live.room.ChatMessage(id, "新观众", "入场后评论"));
+        mvc.perform(get(path).param("after", old.getId().toString())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.cursor").value(fresh.getId())).andExpect(jsonPath("$.messages.length()").value(1))
+            .andExpect(jsonPath("$.messages[0].content").value("入场后评论"));
+        mvc.perform(get(path).param("after", fresh.getId().toString())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.messages").isEmpty());
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.messages").isEmpty());
+        mvc.perform(get(path).param("after", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/rooms/" + id + "/messages").with(user("admin").roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].content").value("入场前评论"));
+    }
+
+    @Test
+    void incrementalMessageBatchesAreOrderedAndDoNotSkipMoreThanEightyNewComments() throws Exception {
+        Room room = new Room(); room.setTitle("评论分页验收"); room.setHost("测试主播");
+        room.setMode(RoomMode.REPLAY); room.setStatus(RoomStatus.LIVE); room = rooms.save(room);
+        long id = room.getId();
+        for (int i = 0; i < 85; i++) messages.save(new com.meiye.live.room.ChatMessage(id, "新观众", "评论" + i));
+        String path = "/api/rooms/" + id + "/message-feed";
+        JsonNode first = json.readTree(mvc.perform(get(path).param("after", "0")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.messages.length()").value(80)).andReturn().getResponse().getContentAsString());
+        mvc.perform(get(path).param("after", first.get("cursor").asText())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.messages.length()").value(5)).andExpect(jsonPath("$.messages[0].content").value("评论80"));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"/admin", "/admin/rooms/new", "/admin/rooms/1/edit", "/admin/products", "/admin/orders"})
