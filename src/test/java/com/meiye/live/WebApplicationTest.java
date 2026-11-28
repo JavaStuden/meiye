@@ -55,6 +55,18 @@ class WebApplicationTest {
     @Autowired RoomService roomService;
 
     @ParameterizedTest
+    @ValueSource(strings = {"product-kitchen-cloth.jpg", "product-storage-box.jpg", "product-hangers.jpg",
+        "product-umbrella.jpg", "product-organizer.jpg", "product-storage-bag.jpg"})
+    void catalogImagesLoadWithoutLoginFromServerAssets(String filename) throws Exception {
+        byte[] body = mvc.perform(get("/assets/catalog-v4/" + filename))
+            .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
+            .andReturn().getResponse().getContentAsByteArray();
+        assertThat(body.length).isBetween(1000, 200 * 1024);
+        assertThat(body[0]).isEqualTo((byte) 0xff);
+        assertThat(body[1]).isEqualTo((byte) 0xd8);
+    }
+
+    @ParameterizedTest
     @ValueSource(longs = {1, 3, 2})
     void originalMiniRoomLinksRenderTheirConfiguredMode(long roomId) throws Exception {
         mvc.perform(get("/meiye/").param("view", "mini").param("room", Long.toString(roomId)))

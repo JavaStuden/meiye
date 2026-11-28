@@ -15,4 +15,6 @@ function walk(dir) {
 walk(root);
 const oversized = files.filter(file => fs.statSync(file).size > 200 * 1024);
 assert.deepEqual(oversized, [], `assets over 200KB: ${oversized.join(', ')}`);
-console.log(`PASS: ${files.length} image/audio assets are within 200KB`);
+const totalBytes = files.reduce((total, file) => total + fs.statSync(file).size, 0);
+assert(totalBytes < 200 * 1024, `total packaged media should stay below 200KB: ${totalBytes}`);
+console.log(`PASS: ${files.length} local media assets, ${totalBytes} bytes total, within 200KB`);

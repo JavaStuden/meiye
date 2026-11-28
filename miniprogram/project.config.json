@@ -7,6 +7,14 @@
         "type": "folder"
       },
       {
+        "value": "test",
+        "type": "folder"
+      },
+      {
+        "value": "assets/products",
+        "type": "folder"
+      },
+      {
         "value": "assets/beauty-products.png",
         "type": "file"
       },

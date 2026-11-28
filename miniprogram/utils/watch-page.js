@@ -49,7 +49,7 @@ function createWatchPage({ customNav = false } = {}) {
           loopPlayback: playback.mode === 'REPLAY' || playback.mode === 'PSEUDO' || rawRoom.mode === 'REPLAY' || rawRoom.mode === 'PSEUDO',
           playerMessage: playback.phase === 'UNCONFIGURED' ? '本场暂未配置可播放的视频源' : '' };
         const products = (Array.isArray(rawProducts) ? rawProducts : []).map(item => ({
-          ...item, price: Number(item.price), original: Number(item.originalPrice), cover: '/assets/beauty-products.jpg'
+          ...item, price: Number(item.price), original: Number(item.originalPrice), cover: mediaUrl(item.cover || '/assets/studio-poster.svg')
         }));
         this.setData({ room, products, loading: false });
         this.applyComments([], true);
