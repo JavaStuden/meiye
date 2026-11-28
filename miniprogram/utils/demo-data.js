@@ -1,13 +1,13 @@
 const initialState = {
-  catalogVersion: 2,
+  catalogVersion: 3,
   rooms: [],
   products: [
-    { id: 1, name: '竹纤维厨房抹布 10片装', category: '厨房用品', price: 19.9, original: 29.9, sold: 0, stock: 999, tag: '日用百货', description: '厨房清洁用品展示。', cover: '/assets/beauty-products.jpg' },
-    { id: 2, name: '透明抽屉收纳盒 2只装', category: '家居收纳', price: 24.9, original: 39.9, sold: 0, stock: 999, tag: '家居用品', description: '桌面与抽屉收纳用品展示。', cover: '/assets/beauty-products.jpg' },
-    { id: 3, name: '无痕衣架 10支装', category: '家居收纳', price: 16.9, original: 25.9, sold: 0, stock: 999, tag: '生活用品', description: '衣物整理用品展示。', cover: '/assets/beauty-products.jpg' },
-    { id: 4, name: '便携折叠晴雨伞', category: '出行用品', price: 29.9, original: 49.9, sold: 0, stock: 999, tag: '出行用品', description: '日常出行用品展示。', cover: '/assets/beauty-products.jpg' },
-    { id: 5, name: '多用途桌面置物架', category: '家居收纳', price: 35.9, original: 49.9, sold: 0, stock: 999, tag: '家居用品', description: '桌面整理用品展示。', cover: '/assets/beauty-products.jpg' },
-    { id: 6, name: '可重复使用保鲜袋 6只装', category: '厨房用品', price: 22.9, original: 32.9, sold: 0, stock: 999, tag: '厨房用品', description: '厨房收纳用品展示。', cover: '/assets/beauty-products.jpg' }
+    { id: 1, name: '竹纤维厨房抹布 10片装', category: '厨房用品', price: 19.9, original: 29.9, sold: 0, stock: 999, tag: '日用百货', description: '厨房清洁用品展示。', cover: '/assets/products/product-kitchen-cloth.jpg' },
+    { id: 2, name: '透明抽屉收纳盒 2只装', category: '家居收纳', price: 24.9, original: 39.9, sold: 0, stock: 999, tag: '家居用品', description: '桌面与抽屉收纳用品展示。', cover: '/assets/products/product-storage-box.jpg' },
+    { id: 3, name: '无痕衣架 10支装', category: '家居收纳', price: 16.9, original: 25.9, sold: 0, stock: 999, tag: '生活用品', description: '衣物整理用品展示。', cover: '/assets/products/product-hangers.jpg' },
+    { id: 4, name: '便携折叠晴雨伞', category: '出行用品', price: 29.9, original: 49.9, sold: 0, stock: 999, tag: '出行用品', description: '日常出行用品展示。', cover: '/assets/products/product-umbrella.jpg' },
+    { id: 5, name: '多用途桌面置物架', category: '家居收纳', price: 35.9, original: 49.9, sold: 0, stock: 999, tag: '家居用品', description: '桌面整理用品展示。', cover: '/assets/products/product-organizer.jpg' },
+    { id: 6, name: '可重复使用保鲜袋 6只装', category: '厨房用品', price: 22.9, original: 32.9, sold: 0, stock: 999, tag: '厨房用品', description: '厨房收纳用品展示。', cover: '/assets/products/product-storage-bag.jpg' }
   ],
   categories: ['全部', '厨房用品', '家居收纳', '出行用品'],
   cart: [],
@@ -30,7 +30,7 @@ function clone(value) {
 
 function getState() {
   const stored = wx.getStorageSync('meiyeMiniDemoState');
-  if (stored && stored.catalogVersion === 2 && Array.isArray(stored.products)) {
+  if (stored && stored.catalogVersion === 3 && Array.isArray(stored.products)) {
     stored.rooms.forEach(room => {
       if (room.cover === '/assets/live-still.png') room.cover = '/assets/live-still.jpg';
       if (room.id === 3 && room.mode === '录播') room.replayVideo = 'https://voice.yourunshi.online/meiye/meiye/assets/reference.mp4';
